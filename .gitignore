@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+xray/config.json
 data/
 backend/data/
 *.db

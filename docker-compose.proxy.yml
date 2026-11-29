@@ -1,0 +1,19 @@
+# Add with: docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d --build
+services:
+  xray:
+    image: ghcr.io/xtls/xray-core:26.10.31
+    restart: unless-stopped
+    command: ["run", "-config", "/usr/local/etc/xray/config.json"]
+    volumes:
+      - ./xray/config.json:/usr/local/etc/xray/config.json:ro
+    # No host ports: the proxy is reachable only within the Compose network.
+
+  tg-toolkit:
+    depends_on:
+      - xray
+    environment:
+      TGT_SOCKS_HOST: xray
+      TGT_SOCKS_PORT: "10808"
+      HTTP_PROXY: http://xray:10809
+      HTTPS_PROXY: http://xray:10809
+      NO_PROXY: localhost,127.0.0.1
