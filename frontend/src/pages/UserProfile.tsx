@@ -8,6 +8,7 @@ import { useState, type KeyboardEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Avatar } from '../components/Avatar'
 import { DossierCard, FilesCard } from '../components/Dossier'
+import { PhotoCard } from '../components/PhotoBits'
 import { AccountAgeText, HistoryCard, PdfButton, UserContactsCard, UsernameSitesCard } from '../components/Enrichment'
 import { BarList, Heatmap, TimeBars } from '../components/charts'
 import { InteractiveGraph } from '../components/InteractiveGraph'
@@ -249,7 +250,7 @@ export default function UserProfile() {
         <Card><EmptyState icon={<Hash className="size-5" />} title="Пользователь не найден" description={profile.error?.message} /></Card>
       </Page>
     )
-  const { peer: p, totals, sources, signals, note, about, channels, dossier, bio_phones, account_age, history, created_at } = profile.data
+  const { peer: p, totals, sources, signals, note, about, channels, dossier, bio_phones, account_age, history, created_at, photo_analysis } = profile.data
   const copy = (v: string) => navigator.clipboard.writeText(v).then(() => toast(`Скопировано: ${v}`, 'success'))
 
   return (
@@ -354,6 +355,7 @@ export default function UserProfile() {
         </div>
 
         <div className="flex min-w-0 flex-col gap-5">
+          <PhotoCard peerId={p.peer_id} task={photo_analysis} name={p.name} photoId={p.photo_id} />
           <Card>
             <CardHeader icon={<Layers className="size-4" />} title="Где пишет" description="Место в рейтинге авторов каждого канала и чата" />
             <div className="p-5">

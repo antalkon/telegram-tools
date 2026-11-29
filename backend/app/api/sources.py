@@ -28,8 +28,8 @@ router = APIRouter(tags=["sources"], dependencies=[Depends(require_admin)])
 
 # options a user may change per run, by tool (everything else comes from the tool's defaults)
 OPTION_KEYS = {
-    "comment-collector": {"strategy", "download_avatars"},
-    "chat-indexer": {"since", "max_messages", "index_messages", "collect_members", "download_avatars"},
+    "comment-collector": {"strategy", "download_avatars", "photo_analysis"},
+    "chat-indexer": {"since", "max_messages", "index_messages", "collect_members", "download_avatars", "photo_analysis"},
 }
 
 

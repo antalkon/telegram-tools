@@ -368,6 +368,27 @@ class ApiToken(Base):
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class PhotoAnalysis(Base):
+    """A queued or finished verdict of the external photo-analysis service on one avatar
+    (gender today; more kinds — e.g. age — can be added later). The verdict depends only on
+    the image, so a row is keyed by (task, photo_id); `peer_id` is the peer last seen with it.
+    The avatar itself lives in data/avatars/<photo_id>.jpg."""
+
+    __tablename__ = "photo_analyses"
+
+    task: Mapped[str] = mapped_column(String(16), primary_key=True)  # gender | age | …
+    photo_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    peer_id: Mapped[int] = mapped_column(BigInteger, index=True)  # users positive, channels -100…
+    status: Mapped[str] = mapped_column(String(16), default="queued")  # queued | running | done | failed
+    priority: Mapped[int] = mapped_column(Integer, default=0)  # higher = processed first
+    result: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)  # the service's full response
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (Index("ix_photo_queue", "status", "priority", "created_at"),)
+
+
 class Setting(Base):
     __tablename__ = "settings"
 

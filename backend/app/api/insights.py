@@ -10,6 +10,7 @@ from app.db import get_db
 from app.insights import dossier, graph, graph_export, sources, users
 from app.insights.common import EXCLUSION_DEFAULTS, EXCLUSIONS_KEY, cards, exclusion_opts
 from app import reports
+from app import photo
 from app.jobs.runner import runner
 from app.models import ChannelPost, Event, Job, Monitor, PeerDossier, PeerFile, PeerNote, Setting, SourceMember, ThreadRoot
 from app.security import require_admin
@@ -22,6 +23,7 @@ USER_COLUMNS = [
     ("comments", "Сообщений и комментариев"), ("sources", "Источников"), ("member", "Участник чатов"), ("posts", "Обсуждений"),
     ("first_at", "Первое сообщение"), ("last_at", "Последнее сообщение"),
     ("is_premium", "Premium"), ("is_bot", "Бот"), ("is_scam", "Scam/Fake"), ("is_deleted", "Удалён"),
+    ("gender", "Пол (по фото)"),
     ("tags", "Метки"), ("note", "Заметка"),
     ("phone", "Телефон (Telegram)"), ("bio_phones", "Телефоны из bio"),
     ("full_name", "ФИО"), ("email", "Email"), ("contact_phone", "Телефон (вручную)"), ("country", "Страна"),
@@ -186,18 +188,22 @@ async def get_users(
     show_ignored: bool = False,
     presence: Literal["all", "active", "silent"] = "all",
     family: Literal["all", "channel", "chat"] = "all",
+    gender: Literal["girl", "man", "undeterminable", "not_human", "unknown"] | None = None,
     offset: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=1000),
     format: Literal["csv", "xlsx", "json"] | None = None,
     db: AsyncSession = Depends(get_db),
 ):
     args = dict(search=search, sort=sort, min_sources=min_sources, source_id=source_id, tag=tag, starred=starred, kind=kind,
-                show_ignored=show_ignored, presence=presence, family=family)
+                show_ignored=show_ignored, presence=presence, family=family, gender=gender)
     if format:
         _, rows = await users.list_users(db, **args, limit=None)
         details = {d.peer_id: dossier.dossier_out(d) for d in (await db.execute(select(PeerDossier))).scalars()}
         for r in rows:
             d = details.get(r["peer_id"], {})
+            g = r.pop("gender", None)
+            r["gender"] = (photo.GENDER_LABELS.get(g["result"], g.get("result")) if g and g.get("result")
+                           else {"queued": "в очереди", "running": "определяется", "failed": "ошибка"}.get(g["status"]) if g else None)
             r |= {k: d.get(k) for k in dossier.FIELDS if k != "phone"} | {"contact_phone": d.get("phone")}
         return _file(rows, format, "users", USER_COLUMNS)
     total, rows = await users.list_users(db, **args, offset=offset, limit=limit)

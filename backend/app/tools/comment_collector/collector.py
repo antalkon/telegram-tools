@@ -13,6 +13,7 @@ from telethon.tl import functions, types
 from app.db import SessionLocal
 from app.jobs.runner import JobContext
 from app import notify
+from app import photo as photo_analysis
 from app.insights.common import active_jobs, cards, excluded_ids
 from app.models import Comment, Job, JobParticipant, PeerNote, ThreadRoot, iso, utcnow
 from app.telegram import limits
@@ -38,6 +39,9 @@ class CollectorInput(BaseModel):
     channel: str = Field(min_length=1, max_length=256)
     strategy: Literal["auto", "fast", "per_post"] = "auto"
     download_avatars: bool = True
+    # after collecting: judge the downloaded avatars with the photo service.
+    # None = follow the panel-wide default; "queue"/"now"/"off" override it for this run
+    photo_analysis: Literal["queue", "now", "off"] | None = None
     # incremental: only comments newer than the channel's last collection, appended into it
     mode: Literal["full", "incremental"] = "full"
     monitor_id: int | None = None
@@ -223,6 +227,11 @@ class CommentCollector(Tool):
         if params.download_avatars:
             await ctx.set_result(result)  # data is complete; avatars are a bonus
             result["avatars"] = await self._download_avatars(ctx, client, list(entities.values()))
+        if photo_stats := await photo_analysis.after_collection(
+            tool_mode=params.photo_analysis, data_job_id=previous.id if incremental else ctx.job_id,
+            source_id=utils.get_peer_id(channel), download_avatars=params.download_avatars,
+        ):
+            result["photo_analysis"] = photo_stats
         return result
 
     async def _notify(self, ctx, params, ch, agg: CommentAggregator, new_ids: list[int], compared: bool, view_job: int) -> None:

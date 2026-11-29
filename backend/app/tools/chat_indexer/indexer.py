@@ -17,6 +17,7 @@ from telethon import errors, utils
 from telethon.tl import functions, types
 
 from app import notify
+from app import photo as photo_analysis
 from app.db import SessionLocal
 from app.insights.common import cards, excluded_ids
 from app.jobs.runner import JobContext
@@ -42,6 +43,9 @@ class IndexerInput(BaseModel):
     index_messages: bool = True
     collect_members: bool = True
     download_avatars: bool = True
+    # after collecting: judge the downloaded avatars with the photo service.
+    # None = follow the panel-wide default; "queue"/"now"/"off" override it for this run
+    photo_analysis: Literal["queue", "now", "off"] | None = None
     monitor_id: int | None = None
 
     @field_validator("channel")
@@ -220,6 +224,11 @@ class ChatIndexer(CommentCollector):
         if params.download_avatars:
             await ctx.set_result(result)
             result["avatars"] = await self._download_avatars(ctx, client, list(entities.values()))
+        if photo_stats := await photo_analysis.after_collection(
+            tool_mode=params.photo_analysis, data_job_id=target, source_id=source_id,
+            download_avatars=params.download_avatars,
+        ):
+            result["photo_analysis"] = photo_stats
         return result
 
     # ---------- messages ----------
