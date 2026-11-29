@@ -1,6 +1,7 @@
 """Owns the live TelegramClient per connected account and the multi-step login flow."""
 
 import asyncio
+import os
 import secrets
 import time
 from dataclasses import dataclass, field
@@ -66,11 +67,17 @@ class PacedClient(TelegramClient):
 
 
 def _new_client(session: str, api_id: int, api_hash: str, account_id: int | None = None) -> TelegramClient:
+    proxy_host = os.getenv("TGT_SOCKS_HOST")
+    proxy = (
+        {"proxy_type": "socks5", "addr": proxy_host, "port": int(os.getenv("TGT_SOCKS_PORT", "10808")), "rdns": True}
+        if proxy_host else None
+    )
     client = PacedClient(
         StringSession(session),
         api_id,
         api_hash,
         flood_sleep_threshold=60,
+        proxy=proxy,
         device_model="TG Toolkit",
         app_version="1.0",
         system_version="Web",
