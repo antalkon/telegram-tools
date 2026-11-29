@@ -152,6 +152,8 @@ export interface IndexerOptions {
   collect_members?: boolean
   download_avatars?: boolean
   strategy?: 'auto' | 'fast' | 'per_post'
+  /** judge the collected avatars: off = панельная настройка решает */
+  photo_analysis?: PhotoMode | null
 }
 
 export interface Job {
@@ -321,6 +323,8 @@ export interface UserRow extends PeerCard {
   last_at: string | null
   source_ids: number[]
   note: string | null
+  /** verdict on the current avatar, when the photo analysis is used */
+  gender: GenderInfo | null
 }
 
 export interface TimePoint {
@@ -434,6 +438,8 @@ export interface UserProfile {
   /** E.164 numbers found in the bio */
   bio_phones: string[]
   account_age: AccountAge | null
+  /** verdict on the current avatar, when the photo analysis is used */
+  photo_analysis: PhotoTask | null
   /** channels and groups the account is not in: their creation date */
   created_at: string | null
   history: HistoryItem[]
@@ -587,6 +593,76 @@ export interface Exclusions {
   hide_bots: boolean
   hide_deleted: boolean
   hide_channels: boolean
+}
+
+// ---------- photo analysis ----------
+
+/** What the external photo service can answer today; more kinds (e.g. age) may appear later. */
+export type GenderResult = 'girl' | 'man' | 'undeterminable' | 'not_human'
+export const GENDER_LABELS: Record<GenderResult, string> = {
+  girl: 'Девушка',
+  man: 'Мужчина',
+  undeterminable: 'Неопределимо',
+  not_human: 'Нет лица',
+}
+export type PhotoMode = 'off' | 'queue' | 'now'
+export type PhotoTaskStatus = 'queued' | 'running' | 'done' | 'failed'
+
+/** Verdict on one photo, as the service answered it. */
+export interface PhotoVerdict {
+  result: GenderResult
+  label_ru: string
+  confidence: number
+  faces_detected: number
+  faces: { result: GenderResult; confidence: number }[]
+}
+
+/** A queue row: one verdict per (analysis kind, photo). */
+export interface PhotoTask {
+  task: 'gender'
+  photo_id: string
+  peer_id: number
+  status: PhotoTaskStatus
+  result?: GenderResult
+  label_ru?: string
+  confidence?: number
+  faces_detected?: number
+  faces?: { result: GenderResult; confidence: number }[]
+  error: string | null
+  created_at: string
+  finished_at: string | null
+}
+
+/** Compact verdict attached to rows of the users list. */
+export interface GenderInfo {
+  status: PhotoTaskStatus
+  result?: GenderResult
+  confidence?: number
+}
+
+export interface PhotoSettings {
+  api_url: string | null
+  api_token_set: boolean
+  batch_size: number
+  concurrency: number
+  batch_pause: number
+  auto_new_sources: PhotoMode
+  queue: { queued: number; running: number; done: number; failed: number; last_finished_at: string | null }
+  worker: { last_error: string | null; last_batch: number | null; last_run_at: string | null }
+}
+
+export interface EnqueueStats {
+  queued: number
+  pending: number
+  done: number
+  no_avatar: number
+  mode: 'queue' | 'now'
+  force: boolean
+}
+
+export interface QueueRow extends PhotoTask {
+  id: string
+  peer: PeerCard | null
 }
 
 export const INTERVALS = [

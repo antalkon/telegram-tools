@@ -17,7 +17,8 @@ export interface Column<T> {
 
 const hideCls = { sm: 'hidden sm:flex', lg: 'hidden lg:flex' }
 
-/** Window-scrolled virtualized table with sortable headers; loads more as you approach the end. */
+/** Window-scrolled virtualized table with sortable headers; loads more as you approach the end.
+ *  Optional leading checkbox column for selecting rows (batch actions in the panel). */
 export function VirtualTable<T>({
   rows,
   columns,
@@ -28,6 +29,9 @@ export function VirtualTable<T>({
   onEndReached,
   rowHeight = 60,
   stickyTop = 'top-14 lg:top-0',
+  selected,
+  onToggle,
+  onToggleAll,
 }: {
   rows: T[]
   columns: Column<T>[]
@@ -38,6 +42,9 @@ export function VirtualTable<T>({
   onEndReached?: () => void
   rowHeight?: number
   stickyTop?: string
+  selected?: ReadonlySet<string | number>
+  onToggle?: (key: string | number) => void
+  onToggleAll?: () => void
 }) {
   const listRef = useRef<HTMLDivElement>(null)
   const [margin, setMargin] = useState(0)
@@ -52,20 +59,58 @@ export function VirtualTable<T>({
     if (onEndReached && last >= rows.length - 25) onEndReached()
   }, [last, rows.length, onEndReached])
 
+  const selectCol: Column<T> | null = onToggle
+    ? {
+        key: '__select', header: '', width: '32px',
+        render: (r) => (
+          <input
+            type="checkbox"
+            aria-label="Выбрать строку"
+            checked={!!selected?.has(rowKey(r))}
+            onChange={() => onToggle(rowKey(r))}
+            onClick={(e) => e.stopPropagation()}
+            className="size-4 accent-[#2aabee]"
+          />
+        ),
+      }
+    : null
+  const allColumns = selectCol ? [selectCol, ...columns] : columns
+
   // tracks per breakpoint: hidden columns drop out of the grid
   const tracks = (bp: 'base' | 'sm' | 'lg') =>
-    columns.filter((c) => !c.hideBelow || (bp === 'lg') || (bp === 'sm' && c.hideBelow === 'sm')).map((c) => c.width).join(' ')
+    allColumns.filter((c) => !c.hideBelow || (bp === 'lg') || (bp === 'sm' && c.hideBelow === 'sm')).map((c) => c.width).join(' ')
   const style = {
     '--cols-base': tracks('base'),
     '--cols-sm': tracks('sm'),
     '--cols-lg': tracks('lg'),
   } as React.CSSProperties
   const grid = 'grid items-center gap-x-3 [grid-template-columns:var(--cols-base)] sm:[grid-template-columns:var(--cols-sm)] lg:[grid-template-columns:var(--cols-lg)]'
+  const keys = rows.map(rowKey)
+  const loaded = keys.length
+  const picked = keys.filter((k) => selected?.has(k)).length
+  const headRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (headRef.current) headRef.current.indeterminate = picked > 0 && picked < loaded
+  }, [picked, loaded])
 
   return (
     <div style={style}>
       <div role="row" className={clsx(grid, 'sticky z-10 border-b border-line bg-card/95 px-4 py-2.5 text-[12px] font-medium text-fg-muted backdrop-blur sm:px-5', stickyTop)}>
-        {columns.map((c) => {
+        {allColumns.map((c) => {
+          if (c.key === '__select')
+            return onToggleAll ? (
+              <input
+                key={c.key}
+                ref={headRef}
+                type="checkbox"
+                aria-label="Выбрать все загруженные строки"
+                checked={loaded > 0 && picked === loaded}
+                onChange={onToggleAll}
+                className="size-4 accent-[#2aabee]"
+              />
+            ) : (
+              <span key={c.key} />
+            )
           const active = sort?.key === c.sortKey
           const cls = clsx(c.hideBelow ? hideCls[c.hideBelow] : 'flex', c.align === 'right' && 'justify-end')
           return c.sortKey && onSort ? (
@@ -93,12 +138,15 @@ export function VirtualTable<T>({
               key={rowKey(r)}
               role="row"
               tabIndex={onRowClick ? 0 : undefined}
+              aria-selected={selected?.has(rowKey(r))}
               onClick={() => onRowClick?.(r)}
               onKeyDown={(e) => onRowClick && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onRowClick(r))}
-              className={clsx(grid, 'absolute inset-x-0 border-b border-line/60 px-4 transition-colors duration-100 sm:px-5', onRowClick && 'cursor-pointer hover:bg-elevated/70 focus-visible:bg-elevated')}
+              className={clsx(grid, 'absolute inset-x-0 border-b border-line/60 px-4 transition-colors duration-100 sm:px-5',
+                onRowClick && 'cursor-pointer hover:bg-elevated/70 focus-visible:bg-elevated',
+                selected?.has(rowKey(r)) && 'bg-accent-soft/60')}
               style={{ height: vi.size, transform: `translateY(${vi.start - v.options.scrollMargin}px)` }}
             >
-              {columns.map((c) => (
+              {allColumns.map((c) => (
                 <div key={c.key} className={clsx('min-w-0 items-center', c.hideBelow ? hideCls[c.hideBelow] : 'flex', c.align === 'right' && 'justify-end')}>
                   {c.render(r, vi.index)}
                 </div>

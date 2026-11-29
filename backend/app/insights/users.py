@@ -4,15 +4,17 @@ from collections import Counter
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, Integer, String, cast, func, or_, select, text
+from sqlalchemy import BigInteger, Integer, String, and_, cast, func, or_, select, text
+from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.insights import dossier
+from app import photo
 from app.telegram.age import account_age
 from app.telegram.contacts import digits_query
 from app.insights.common import active_jobs, cards, exclusion_opts, excluded_ids, excluded_select, fts_query, peer_card, sql, starred_ids
 from app.insights.sources import heatmap, list_sources, message_link, thread_label, timeline
-from app.models import ChannelPost, FoundChannel, JobParticipant, PeerHistory, PeerNote, TgPeer, iso
+from app.models import ChannelPost, FoundChannel, JobParticipant, PeerHistory, PeerNote, PhotoAnalysis, TgPeer, iso
 
 SORTS = {
     "comments": "comments",
@@ -22,6 +24,21 @@ SORTS = {
     "last_at": "last_at",
     "name": "name",
 }
+
+# The avatar verdict for the users list: one gender row per photo, any status (queued rows too,
+# so the list can show "определяется"). Verified rows only match the peer's current photo.
+Gender = aliased(PhotoAnalysis, name="gender")
+GENDER_VALUES = ("girl", "man", "undeterminable", "not_human", "unknown")
+
+
+def gender_out(row) -> dict[str, Any] | None:
+    """Compact verdict for list rows: {status, result?, confidence?}."""
+    if row is None:
+        return None
+    out: dict[str, Any] = {"status": row.status}
+    if row.status == "done" and row.result:
+        out |= {"result": row.result.get("result"), "confidence": row.result.get("confidence")}
+    return out
 
 
 async def list_users(
@@ -37,11 +54,13 @@ async def list_users(
     show_ignored: bool = False,
     presence: str = "all",
     family: str = "all",
+    gender: str | None = None,
     offset: int = 0,
     limit: int | None = 100,
 ) -> tuple[int, list[dict[str, Any]]]:
     """presence: all | active (wrote something) | silent (only in member lists).
-    family: all | channel | chat — which sources count."""
+    family: all | channel | chat — which sources count.
+    gender: girl | man | undeterminable | not_human (avatar verdicts) | unknown (no verdict yet)."""
     act = await active_jobs(db)
     if family != "all":
         fam = {s["id"]: s["family"] for s in await list_sources(db)}
@@ -63,7 +82,8 @@ async def list_users(
         .subquery()
     )
     name = func.ulower(func.coalesce(TgPeer.first_name, TgPeer.title, "") + " " + func.coalesce(TgPeer.last_name, ""))
-    q = select(agg, TgPeer, PeerNote).outerjoin(TgPeer, TgPeer.id == agg.c.peer_id).outerjoin(PeerNote, PeerNote.peer_id == agg.c.peer_id)
+    q = select(agg, TgPeer, PeerNote, Gender).outerjoin(TgPeer, TgPeer.id == agg.c.peer_id).outerjoin(PeerNote, PeerNote.peer_id == agg.c.peer_id)
+    q = q.outerjoin(Gender, and_(Gender.task == "gender", Gender.photo_id == TgPeer.photo_id))
     if show_ignored:
         q = q.where(PeerNote.ignored.is_(True))
     else:
@@ -95,6 +115,11 @@ async def list_users(
         q = q.where(agg.c.comments > 0)
     elif presence == "silent":
         q = q.where(agg.c.comments == 0)
+    if gender:
+        if gender == "unknown":  # has a photo, but no finished verdict for it yet
+            q = q.where(TgPeer.photo_id.is_not(None), or_(Gender.task.is_(None), Gender.status != "done"))
+        else:
+            q = q.where(func.json_extract(Gender.result, "$.result") == gender)
 
     total = (await db.execute(select(func.count()).select_from(q.subquery()))).scalar_one()
     key = sort.lstrip("-")
@@ -125,6 +150,7 @@ async def list_users(
             "source_ids": where_sources.get(r.peer_id, []),
             "note": r.PeerNote.note if r.PeerNote else None,
             "bio_phones": (r.TgPeer.bio_phones or []) if r.TgPeer else [],
+            "gender": gender_out(r.gender),
         })
     return total, out
 
@@ -204,6 +230,7 @@ async def user_profile(db: AsyncSession, peer_id: int) -> dict[str, Any] | None:
         "about": peer.about if peer else None,
         "bio_phones": (peer.bio_phones or []) if peer else [],
         "account_age": await account_age(db, peer_id),
+        "photo_analysis": (await photo.peer_analysis(db, peer_id)) if peer else None,
         "created_at": iso(peer.tg_created_at) if peer else None,  # channels the account is not in
         "history": [{"field": h.field, "old": h.old, "new": h.new, "changed_at": iso(h.changed_at)}
                     for h in (await db.execute(select(PeerHistory).where(PeerHistory.peer_id == peer_id)

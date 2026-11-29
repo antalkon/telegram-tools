@@ -41,6 +41,9 @@ machine: one container and one SQLite file, with no cloud services. The UI is in
   It also finds people by their profile metadata and by the text of PDFs attached to them.
 - **Profile metadata and documents.** Add a full name, email, phone, country, city, address and passport
   number to anyone in the database by hand, and attach PDF files. All of it is searchable.
+- **Photo analysis:** gender from the profile picture via an external inference service. Select people in the
+  list or send them one by one from their dossier; the queue is drained in batches of a configurable size;
+  channels and chats are judged too; new sources can be queued automatically after collection.
 - **Analytics:**
   - user dossiers with an activity heatmap, a relationship graph and a suspicion score;
   - per-channel dynamics;

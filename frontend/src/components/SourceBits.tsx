@@ -87,6 +87,23 @@ const depthOf = (o: IndexerOptions): Depth => (o.since ? 'since' : o.max_message
 export function OptionsFields({ family, value, onChange }: { family: Family; value: IndexerOptions; onChange: (v: IndexerOptions) => void }) {
   const set = (patch: IndexerOptions) => onChange({ ...value, ...patch })
   const depth = depthOf(value)
+  const gender = (
+    <div className="flex flex-col gap-2">
+      <span className="text-sm font-medium">Пол по аватаркам</span>
+      <Segmented
+        label="Пол по аватаркам"
+        value={value.photo_analysis ?? 'default'}
+        onChange={(v) => set({ photo_analysis: v === 'default' ? null : (v as 'off' | 'queue' | 'now') })}
+        options={[
+          { value: 'default', label: 'Как в настройках' },
+          { value: 'off', label: 'Нет' },
+          { value: 'queue', label: 'В очередь' },
+          { value: 'now', label: 'Сразу' },
+        ]}
+      />
+      <p className="text-[12.5px] text-fg-subtle">После сбора отправить аватарки собранных на определение пола внешнему сервису. «Сразу» — с приоритетом в очереди.</p>
+    </div>
+  )
   if (family === 'channel')
     return (
       <div className="grid gap-4 md:grid-cols-2">
@@ -100,7 +117,10 @@ export function OptionsFields({ family, value, onChange }: { family: Family; val
           />
           <p className="text-[12.5px] text-fg-subtle">«По постам» медленнее, но работает без доступа к истории группы обсуждений.</p>
         </div>
-        <Switch checked={value.download_avatars ?? true} onChange={(v) => set({ download_avatars: v })} label="Скачивать аватарки" description="Только тех, кого ещё нет в кэше" />
+        <div className="flex flex-col gap-4">
+          <Switch checked={value.download_avatars ?? true} onChange={(v) => set({ download_avatars: v })} label="Скачивать аватарки" description="Только тех, кого ещё нет в кэше" />
+          {gender}
+        </div>
       </div>
     )
   return (
@@ -126,6 +146,7 @@ export function OptionsFields({ family, value, onChange }: { family: Family; val
         <Switch checked={value.index_messages ?? true} onChange={(v) => set({ index_messages: v })} label="Сообщения" description="История для поиска, активности и связей «кто кому отвечает»" />
         <Switch checked={value.collect_members ?? true} onChange={(v) => set({ collect_members: v })} label="Участники" description="Список участников, если админы его не скрыли (Telegram отдаёт до ~10 000)" />
         <Switch checked={value.download_avatars ?? true} onChange={(v) => set({ download_avatars: v })} label="Аватарки" description="Только тех, кого ещё нет в кэше" />
+        {gender}
       </div>
     </div>
   )
@@ -139,9 +160,10 @@ function monthAgo() {
 
 /** Only the options that apply to a tool, so a channel never gets chat settings. */
 export function optionsFor(family: Family, o: IndexerOptions): IndexerOptions {
+  const gender = { photo_analysis: o.photo_analysis ?? null }
   return family === 'channel'
-    ? { strategy: o.strategy ?? 'auto', download_avatars: o.download_avatars ?? true }
+    ? { strategy: o.strategy ?? 'auto', download_avatars: o.download_avatars ?? true, ...gender }
     : { since: o.since ?? null, max_messages: o.max_messages ?? null, index_messages: o.index_messages ?? true,
-        collect_members: o.collect_members ?? true, download_avatars: o.download_avatars ?? true }
+        collect_members: o.collect_members ?? true, download_avatars: o.download_avatars ?? true, ...gender }
 }
 

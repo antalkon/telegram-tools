@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BellPlus, BellRing, DownloadCloud, Eye, EyeOff, MoreHorizontal, RefreshCw, Trash2 } from 'lucide-react'
+import { BellPlus, BellRing, DownloadCloud, Eye, EyeOff, MoreHorizontal, RefreshCw, ScanSearch, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, INTERVALS, intervalLabel, type IndexerOptions, type Job, type Monitor, type Source } from '../lib/api'
 import { num } from '../lib/format'
 import { jobPath, OptionsFields, optionsFor, words } from './SourceBits'
+import { useAnalyzePeers } from './PhotoBits'
 import { useToast } from './Toast'
 import { Button, Dialog, Switch } from './ui'
 
@@ -166,6 +167,7 @@ export function SourceActions({ source, compact }: { source: Source; compact?: b
   const collect = useCollect()
   const monitors = useMonitors()
   const monitor = monitors.data?.find((m) => m.source_id === source.id)
+  const analyze = useAnalyzePeers()
   const [monitorOpen, setMonitorOpen] = useState(false)
   const [reindexOpen, setReindexOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -215,6 +217,9 @@ export function SourceActions({ source, compact }: { source: Source; compact?: b
         </MenuItem>
         {monitor && <MenuItem icon={<BellPlus className="size-4 opacity-50" />} onClick={() => stopMonitor.mutate()}>Выключить мониторинг</MenuItem>}
         <MenuItem icon={<RefreshCw className="size-4" />} onClick={() => setReindexOpen(true)}>Переиндексировать…</MenuItem>
+        <MenuItem icon={<ScanSearch className="size-4" />} onClick={() => analyze.mutate({ peer_ids: [source.id], force: true })}>
+          Пол по аватарке канала
+        </MenuItem>
         {source.hidden ? (
           <MenuItem icon={<Eye className="size-4" />} onClick={() => hide.mutate(false)}>Включить в аналитику</MenuItem>
         ) : (

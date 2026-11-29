@@ -13,12 +13,13 @@ import app.tools.channel_posts.posts  # noqa: F401  (registers the tool)
 import app.tools.chat_indexer.indexer  # noqa: F401  (registers the tool)
 import app.tools.comment_collector.collector  # noqa: F401  (registers the tool)
 import app.tools.username_check.check  # noqa: F401  (registers the tool)
-from app.api import accounts, auth, comment_collector, data, discovery, insights, jobs, monitoring, posts, sources, tokens
+from app.api import accounts, auth, comment_collector, data, discovery, insights, jobs, monitoring, photo, posts, sources, tokens
 from app.config import get_settings
 from app.db import SessionLocal, init_db
 from app.jobs.runner import JobsBlocked, runner
 from app.jobs.scheduler import scheduler
 from app.mcp_server import http_app as mcp_http_app, mcp
+from app import photo as photo_analysis
 from app.telegram import limits
 from app.telegram.contacts import backfill_bio_phones
 from app.security import COOKIE_NAME, require_admin, verify_token
@@ -43,15 +44,18 @@ async def lifespan(_app: FastAPI):
     async with SessionLocal() as db:
         await limits.load(db)
     await runner.recover()
+    await photo_analysis.worker.recover()
     if s.scheduler_enabled:
         scheduler.start()
+        photo_analysis.worker.start()
     async with mcp.session_manager.run():
         yield
     await scheduler.stop()
+    await photo_analysis.worker.stop()
     await manager.shutdown()
 
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 API_DESCRIPTION = """HTTP API of the TG Toolkit panel: everything the web UI does is available here.
 
 **Authorization.** Create a token in the panel under *Настройки → API-токены* and send it as
@@ -66,7 +70,7 @@ app = FastAPI(title="TG Toolkit API", version=VERSION, lifespan=lifespan, docs_u
 
 for r in (auth.router, accounts.router, jobs.router, comment_collector.router, comment_collector.jobs_router,
           comment_collector.indexer_router, insights.router, monitoring.router, sources.router, discovery.router,
-          posts.router, tokens.router, data.router):
+          photo.router, posts.router, tokens.router, data.router):
     app.include_router(r, prefix="/api")
 
 
