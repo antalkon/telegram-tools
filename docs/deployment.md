@@ -27,6 +27,51 @@ docker compose up -d
 docker compose up -d --build
 ```
 
+## Telegram через VLESS / Xray (необязательно)
+
+Этот вариант запускает Xray рядом с панелью. Telethon использует SOCKS5 на `xray:10808`;
+HTTP-клиенты, учитывающие переменные окружения (в том числе используемый здесь HTTPX),
+используют HTTP-прокси на `xray:10809`. Прокси-порты наружу не публикуются.
+
+1. Скопируйте шаблон и впишите настройки своего VLESS-сервера:
+
+   ```bash
+   cp xray/config.example.json xray/config.json
+   ```
+
+   Замените весь объект `outbounds[0]` на **VLESS outbound** из вашего работающего
+   клиентского Xray-конфига. Сохраните параметры XHTTP/REALITY, в том числе путь, SNI,
+   public key и short ID. Не копируйте маршруты, балансировщик и локальные пути к логам.
+   `xray/config.json` содержит секреты и исключён из Git.
+
+2. Запустите Compose с дополнительным файлом:
+
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.proxy.yml config --quiet
+   docker compose -f docker-compose.yml -f docker-compose.proxy.yml up -d --build
+   ```
+
+   `--build` нужен при первом запуске: образ панели должен содержать поддержку
+   SOCKS для Telethon. Существующий том `tgt-data` и `TGT_SECRET_KEY` сохраняются;
+   повторно входить в Telegram обычно не требуется.
+
+3. Проверьте, что оба контейнера запущены и что приложение выходит через прокси:
+
+   ```bash
+   docker compose -f docker-compose.yml -f docker-compose.proxy.yml ps
+   docker compose -f docker-compose.yml -f docker-compose.proxy.yml exec tg-toolkit \
+     python -c "import httpx; print(httpx.get('https://api.ipify.org', timeout=15).text)"
+   ```
+
+   IP в последней команде должен быть IP вашего VLESS-сервера. Затем проверьте вход
+   в аккаунт Telegram или запустите небольшой сбор. Если соединение не поднимается,
+   посмотрите `docker compose -f docker-compose.yml -f docker-compose.proxy.yml logs xray tg-toolkit`.
+
+Для возврата к обычному запуску используйте `docker compose up -d --build`.
+Эта схема задаёт прокси для Telethon и HTTP-клиентов, но сама по себе не запрещает
+другому коду выходить в интернет напрямую. `NO_PROXY` сохраняет локальный
+healthcheck панели на `127.0.0.1:8000`.
+
 ## docker run
 
 ```bash
